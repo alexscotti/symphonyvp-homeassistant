@@ -1,0 +1,178 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "SymphonyVP",
+        "description": "The box's address. It is usually found by itself on the network; enter it here if not.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "SymphonyVP found",
+        "description": "Add the SymphonyVP {name} to Home Assistant?"
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the box at that address."
+    },
+    "abort": {
+      "already_configured": "This SymphonyVP is already set up.",
+      "cannot_connect": "Could not reach the box.",
+      "unsupported_api": "This box speaks an API version this integration does not know. Update the integration."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Menu pages",
+        "description": "Pages of Home Assistant entities that appear in the box's on-screen menu, each as a door on its first page. Pages now: {pages}.",
+        "menu_options": {
+          "add_page": "Add a page",
+          "edit_page_select": "Change a page",
+          "remove_page": "Remove a page",
+          "save": "Save"
+        }
+      },
+      "add_page": {
+        "title": "Add a page",
+        "description": "The page's title and its entities, in the order the rows appear. Choice rows: select, input_select, switch, input_boolean. Number rows: number, input_number. Action rows: button, input_button, script, scene. Info rows: sensor, binary_sensor.",
+        "data": {
+          "title": "Title",
+          "entities": "Entities"
+        }
+      },
+      "edit_page_select": {
+        "title": "Change a page",
+        "data": {
+          "page": "Page"
+        }
+      },
+      "edit_page": {
+        "title": "Change a page",
+        "description": "The page's title and its entities, in the order the rows appear.",
+        "data": {
+          "title": "Title",
+          "entities": "Entities"
+        }
+      },
+      "remove_page": {
+        "title": "Remove a page",
+        "data": {
+          "page": "Page"
+        }
+      }
+    },
+    "error": {
+      "title_required": "A page needs a title."
+    }
+  },
+  "entity": {
+    "select": {
+      "active_profile": {
+        "name": "Profile"
+      }
+    },
+    "sensor": {
+      "input_format": {
+        "name": "Input format"
+      },
+      "hdr": {
+        "name": "HDR"
+      },
+      "dolby_vision": {
+        "name": "Dolby Vision"
+      },
+      "frame_peak": {
+        "name": "Frame peak"
+      },
+      "source_peak": {
+        "name": "Source peak"
+      },
+      "lookahead": {
+        "name": "Look-ahead delay"
+      },
+      "processing": {
+        "name": "Processing now"
+      },
+      "output_mode": {
+        "name": "Output mode"
+      }
+    },
+    "button": {
+      "compare": {
+        "name": "Compare"
+      },
+      "bypass": {
+        "name": "Toggle bypass"
+      },
+      "undo": {
+        "name": "Undo"
+      }
+    }
+  },
+  "services": {
+    "show_message": {
+      "name": "Show message",
+      "description": "Shows text over the picture, in one of the box's on-screen message areas.",
+      "fields": {
+        "config_entry_id": {
+          "name": "SymphonyVP",
+          "description": "The box, when there is more than one."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Up to 400 characters; a new line starts a new line. Empty clears the area."
+        },
+        "area": {
+          "name": "Area",
+          "description": "The area to show it in. The integration defines homeassistant (top, centred, 3 lines) when the box has none of that name."
+        },
+        "seconds": {
+          "name": "Seconds",
+          "description": "How long it stays; 0 until cleared. Empty: the area's own time."
+        }
+      }
+    },
+    "open_menu": {
+      "name": "Open menu",
+      "description": "Opens the box's on-screen menu, on one of this integration's pages or on the box's first page.",
+      "fields": {
+        "config_entry_id": {
+          "name": "SymphonyVP",
+          "description": "The box, when there is more than one."
+        },
+        "page": {
+          "name": "Page",
+          "description": "The title of a menu page set up in the options. Empty: the box's first page."
+        }
+      }
+    },
+    "close_menu": {
+      "name": "Close menu",
+      "description": "Closes the box's on-screen menu, whatever page it shows.",
+      "fields": {
+        "config_entry_id": {
+          "name": "SymphonyVP",
+          "description": "The box, when there is more than one."
+        }
+      }
+    },
+    "send_key": {
+      "name": "Send key",
+      "description": "Presses a key in the open menu, as the box's remote would. Answers used: false when the menu is closed.",
+      "fields": {
+        "config_entry_id": {
+          "name": "SymphonyVP",
+          "description": "The box, when there is more than one."
+        },
+        "key": {
+          "name": "Key",
+          "description": "up, down, left, right, ok, back or menu."
+        }
+      }
+    }
+  }
+}

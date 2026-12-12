@@ -1,0 +1,56 @@
+# A Kodi setting as a select entity, for a SymphonyVP menu page.
+# Kodi's "Sync playback to display" (videoplayer.usedisplayasclock), through
+# the Kodi integration's kodi.call_method. Change media_player.kodi to your
+# Kodi entity. Kodi answers Settings.GetSettingValue with a
+# kodi_call_method_result event; the select takes its state from that event.
+
+template:
+  - triggers:
+      - trigger: event
+        event_type: kodi_call_method_result
+        event_data:
+          entity_id: media_player.kodi
+    select:
+      - name: Kodi sync to display
+        unique_id: kodi_usedisplayasclock
+        options: "{{ ['On', 'Off'] }}"
+        state: >
+          {% set d = trigger.event.data %}
+          {% if d.input.method == 'Settings.GetSettingValue'
+                and d.input.params.setting == 'videoplayer.usedisplayasclock' %}
+            {{ 'On' if d.result.value else 'Off' }}
+          {% else %}
+            {{ this.state }}
+          {% endif %}
+        select_option:
+          - action: kodi.call_method
+            target:
+              entity_id: media_player.kodi
+            data:
+              method: Settings.SetSettingValue
+              setting: videoplayer.usedisplayasclock
+              value: "{{ option == 'On' }}"
+          - action: kodi.call_method
+            target:
+              entity_id: media_player.kodi
+            data:
+              method: Settings.GetSettingValue
+              setting: videoplayer.usedisplayasclock
+
+automation:
+  - alias: Read the Kodi setting for the SymphonyVP menu
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: media_player.kodi
+        from: "off"
+      - trigger: time_pattern
+        minutes: "/10"
+    actions:
+      - action: kodi.call_method
+        target:
+          entity_id: media_player.kodi
+        data:
+          method: Settings.GetSettingValue
+          setting: videoplayer.usedisplayasclock

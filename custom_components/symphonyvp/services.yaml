@@ -1,0 +1,61 @@
+show_message:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: symphonyvp
+    text:
+      required: true
+      example: "Dinner is ready"
+      selector:
+        text:
+          multiline: true
+    area:
+      example: homeassistant
+      selector:
+        text:
+    seconds:
+      example: 5
+      selector:
+        number:
+          min: 0
+          max: 3600
+          unit_of_measurement: s
+
+open_menu:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: symphonyvp
+    page:
+      example: Lights
+      selector:
+        text:
+
+close_menu:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: symphonyvp
+
+send_key:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: symphonyvp
+    key:
+      required: true
+      example: down
+      selector:
+        select:
+          options:
+            - up
+            - down
+            - left
+            - right
+            - ok
+            - back
+            - menu

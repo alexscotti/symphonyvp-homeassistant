@@ -1,0 +1,221 @@
+# SymphonyVP for Home Assistant
+
+A Home Assistant integration for the [SymphonyVP](https://github.com/alexscotti/symphonyvp)
+video processor. It gives you:
+
+- the box's settings as `select` and `number` entities, its readings as sensors and its
+  actions as buttons;
+- pages of your own Home Assistant entities in the box's on-screen menu, drawn over the
+  film, worked with the box's remote;
+- the box's remote keys as Home Assistant events, and services to show a message over the
+  picture, open and close the menu, and press menu keys.
+
+Everything goes through the box's public HTTP API (docs/api.md in the SymphonyVP
+repository). Nothing leaves your network.
+
+## Install
+
+With [HACS](https://hacs.xyz):
+
+1. HACS, the three-dot menu, **Custom repositories**.
+2. Repository: `https://github.com/alexscotti/symphonyvp-homeassistant`, type
+   **Integration**, **Add**.
+3. Find **SymphonyVP** in HACS, **Download**, and restart Home Assistant.
+
+By hand: copy `custom_components/symphonyvp` into your Home Assistant's
+`config/custom_components/`, and restart.
+
+## Set up
+
+The box announces itself on the network (`_symphonyvp._tcp`), so Home Assistant usually
+finds it: **Settings, Devices & services** shows "SymphonyVP found"; press **Add**.
+
+If it is not found: **Add integration**, **SymphonyVP**, and enter the box's address
+(`symphony-vp-0.local`, or its IP address) and port (80).
+
+## Entities
+
+All of them belong to one device, the box.
+
+- **Settings.** Every setting the box lists in its schema becomes an entity: a choice
+  setting a `select` (the options are the box's own labels), a number setting a `number`
+  with the box's range, step and unit. Profile settings (Display Peak, Curve and the rest)
+  are those of the active profile; **Profile** selects which profile is active. A setting
+  the box shows only in some cases (Contrast only for some curves, for example) is
+  unavailable while it does not apply. The list comes from the box, so a box update that
+  adds a setting adds an entity: the integration reloads by itself when the box restarts
+  with new software or a new list.
+- **Sensors.** Input format (resolution, rate, colour format, bits; the HDR metadata as
+  attributes), HDR (PQ, HLG or SDR), Dolby Vision (Off, On, Low latency), Frame peak and
+  Source peak (nits, while the box is tone mapping), Look-ahead delay (ms; the frames held
+  as an attribute), Processing now (on, or bypass during a Compare) and Output mode.
+  Settings and readings are read every 10 seconds.
+- **Buttons.** Compare (bypass for 30 seconds, then back by itself), Toggle bypass
+  (switches the Processing setting between On and Bypass), Undo (the last settings change)
+  and Restart.
+
+## Menu pages
+
+A menu page is a list of Home Assistant entities that appears in the box's on-screen menu.
+Each page is a door on the menu's first page, after the box's own rows, labelled with the
+page's title.
+
+To build one: **Settings, Devices & services, SymphonyVP, Configure**, **Add a page**. Give
+it a title and choose its entities; the rows appear in the order of the list (drag to
+reorder). Add as many pages as you like, then **Save**. **Change a page** and **Remove a
+page** are in the same menu.
+
+Each entity becomes a row:
+
+| Entity | Row |
+|--------|-----|
+| `select`, `input_select` | a choice of its options |
+| `switch`, `input_boolean` | a choice, On or Off |
+| `number`, `input_number` | a number, with its range, step and unit |
+| `button`, `input_button`, `script`, `scene` | an action: OK presses or runs it |
+| `sensor`, `binary_sensor` | information, with its unit |
+
+An entity that is unavailable shows as a grey row.
+
+With the remote, Left and Right (or OK) change a choice or a number. The box shows the new
+value at once, marked as waiting; Home Assistant makes the change (the same as you
+choosing it in Home Assistant) and the row shows the result. When the change does not
+work, the row goes back to the value it had and the page shows the reason in one line at
+its top. A value that changes in Home Assistant while the page is up shows at once.
+
+The page's words are your entities' names, as Home Assistant shows them. The page is
+drawn in Home Assistant's language when the box has the fonts for it (Chinese and
+Japanese included); otherwise in the box's Latin fonts.
+
+### A Kodi setting on the menu
+
+Any entity can go on a page, so a setting of another device can too, through a template
+entity. [`examples/kodi_setting.yaml`](examples/kodi_setting.yaml) puts Kodi's "Sync
+playback to display" setting on a page as a select. It uses the Kodi integration's
+`kodi.call_method` action with Kodi's `Settings.GetSettingValue` and
+`Settings.SetSettingValue` methods: Kodi answers a Get with a `kodi_call_method_result`
+event, and a trigger-based template select takes its state from that event.
+
+```yaml
+template:
+  - triggers:
+      - trigger: event
+        event_type: kodi_call_method_result
+        event_data:
+          entity_id: media_player.kodi
+    select:
+      - name: Kodi sync to display
+        unique_id: kodi_usedisplayasclock
+        options: "{{ ['On', 'Off'] }}"
+        state: >
+          {% set d = trigger.event.data %}
+          {% if d.input.method == 'Settings.GetSettingValue'
+                and d.input.params.setting == 'videoplayer.usedisplayasclock' %}
+            {{ 'On' if d.result.value else 'Off' }}
+          {% else %}
+            {{ this.state }}
+          {% endif %}
+        select_option:
+          - action: kodi.call_method
+            target:
+              entity_id: media_player.kodi
+            data:
+              method: Settings.SetSettingValue
+              setting: videoplayer.usedisplayasclock
+              value: "{{ option == 'On' }}"
+          - action: kodi.call_method
+            target:
+              entity_id: media_player.kodi
+            data:
+              method: Settings.GetSettingValue
+              setting: videoplayer.usedisplayasclock
+
+automation:
+  - alias: Read the Kodi setting for the SymphonyVP menu
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: media_player.kodi
+        from: "off"
+      - trigger: time_pattern
+        minutes: "/10"
+    actions:
+      - action: kodi.call_method
+        target:
+          entity_id: media_player.kodi
+        data:
+          method: Settings.GetSettingValue
+          setting: videoplayer.usedisplayasclock
+```
+
+Put it in `configuration.yaml` (or a package), change `media_player.kodi` to your Kodi
+entity, restart, and add **Kodi sync to display** to a menu page. The automation reads the
+setting when Home Assistant starts, when Kodi comes on, and every 10 minutes, so a change
+made in Kodi itself shows too. For another setting, change the setting's id (Kodi's
+settings ids are in its `Settings.GetSettings` answer) and the options: a setting with a
+list of values maps each value to a label, as `'On' if ... else 'Off'` does here.
+
+## Events
+
+| Event | When | Data |
+|-------|------|------|
+| `symphonyvp_key` | a key on the box's remote while the box's menu is closed | `key`, `source` (`ir` or `bluetooth`), `entry_id`, `host` |
+| `symphonyvp_menu_action` | an action row of one of your pages is chosen | `entity_id`, `page`, `page_title`, `seq`, `entry_id`, `host` |
+
+The box's own keys (Menu, Play/Pause) keep their meaning on the box and are reported too.
+For example, an automation that dims the lights on a remote key:
+
+```yaml
+automation:
+  - alias: Lights down from the SymphonyVP remote
+    triggers:
+      - trigger: event
+        event_type: symphonyvp_key
+        event_data:
+          key: down
+    actions:
+      - action: light.turn_off
+        target:
+          area_id: theater
+```
+
+## Actions (services)
+
+| Action | Fields | What |
+|--------|--------|------|
+| `symphonyvp.show_message` | `text`, `area` (default `homeassistant`), `seconds` | text over the picture, in one of the box's on-screen message areas. The integration defines the `homeassistant` area (top, centred, up to 3 lines, 5 s) when the box has none of that name; change it on the box's web page (Display, On-screen messages) and your changes are kept |
+| `symphonyvp.open_menu` | `page` | open the menu on one of your pages (by title); without `page`, on the box's first page |
+| `symphonyvp.close_menu` | | close the menu, whatever it shows |
+| `symphonyvp.send_key` | `key`: `up`, `down`, `left`, `right`, `ok`, `back`, `menu` | a key to the open menu, as the remote would. Answers `used: false` when the menu is closed |
+
+With more than one box, give `config_entry_id` to say which.
+
+```yaml
+action: symphonyvp.show_message
+data:
+  text: "Dinner is ready"
+  seconds: 10
+```
+
+## Requirements
+
+- Home Assistant 2026.2 or newer.
+- Menu pages, keys and menu events need a SymphonyVP image with controller menus. With an
+  older image, the settings, sensors, buttons and `show_message` work, and the integration
+  logs that the box has no menu API.
+
+## Development
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/pip install -r requirements_test.txt
+.venv/bin/pytest
+```
+
+The tests run the integration against a fake box (`tests/fakebox.py`), an HTTP server on
+127.0.0.1 with the endpoints the integration uses.
+
+## Licence
+
+GPL-2.0-or-later, as SymphonyVP. See [LICENSE](LICENSE).
