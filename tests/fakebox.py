@@ -14,6 +14,8 @@ from typing import Any
 
 from aiohttp import web
 
+from .boxrules import MENU_NAME, menu_page
+
 SCHEMA = {
     "api_version": 1,
     "processor": [
@@ -79,6 +81,9 @@ class FakeBox:
         self.calls: list[str] = []
         self.fail = False          # every request answers 503
         self.has_menu_api = True
+        self.refused: list[tuple[str, str, str]] = []   # PUTs the box answered 400
+        self.refuse_pages: set[str] = set()
+        self.menu_delay = 0.0      # open/close/key wait this long, as the box waits on vposd
         self._new_boot()
         self.runner: web.AppRunner | None = None
         self.port = 0
@@ -296,8 +301,16 @@ class FakeBox:
     async def h_put_page(self, request):
         owner, page = request.match_info["owner"], request.match_info["page"]
         body = request["body"]
-        if not isinstance(body, dict) or not isinstance(body.get("rows"), list):
-            return self._err(400, "rows")
+        if not MENU_NAME.fullmatch(owner):
+            return self._err(400, "owner: 1-64 of A-Z a-z 0-9 _ . -")
+        try:
+            menu_page(page, body)
+        except ValueError as err:
+            self.refused.append((owner, page, str(err)))
+            return self._err(400, str(err))
+        if page in self.refuse_pages:
+            self.refused.append((owner, page, "refused by the test"))
+            return self._err(400, "refused by the test")
         self.pages.setdefault(owner, {})[page] = body
         self.puts.append((owner, page, body))
         self._renew(owner)
@@ -328,6 +341,7 @@ class FakeBox:
         return web.json_response({})
 
     async def h_open(self, request):
+        await asyncio.sleep(self.menu_delay)
         body = request["body"] or {}
         if body.get("owner"):
             if self.page(body["owner"], body.get("page")) is None:
@@ -340,12 +354,14 @@ class FakeBox:
         return web.json_response({})
 
     async def h_close(self, request):
+        await asyncio.sleep(self.menu_delay)
         self.menu_is_open = False
         self.open = None
         await self.emit(type="menu_closed", reason="api")
         return web.json_response({})
 
     async def h_key(self, request):
+        await asyncio.sleep(self.menu_delay)
         key = (request["body"] or {}).get("key")
         self.keys.append(key)
         if not self.menu_is_open:

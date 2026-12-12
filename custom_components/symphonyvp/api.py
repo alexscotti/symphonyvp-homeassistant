@@ -33,6 +33,10 @@ def base_url(host: str, port: int) -> str:
     return f"http://{host}" if port == 80 else f"http://{host}:{port}"
 
 
+# /api/menu/open, /close and /key wait on the box's menu process (up to ~2.5 s).
+MENU_CALL_TIMEOUT_S = 6
+
+
 class SymphonyVPClient:
     """Calls one box. Every method answers the box's JSON."""
 
@@ -137,15 +141,16 @@ class SymphonyVPClient:
 
     async def menu_open(self, owner: str | None = None, page: str | None = None) -> Any:
         body = {"owner": owner, "page": page} if owner and page else {}
-        return await self.request("POST", "/api/menu/open", body)
+        return await self.request("POST", "/api/menu/open", body, timeout=MENU_CALL_TIMEOUT_S)
 
     async def menu_close(self) -> Any:
-        return await self.request("POST", "/api/menu/close", {})
+        return await self.request("POST", "/api/menu/close", {}, timeout=MENU_CALL_TIMEOUT_S)
 
     async def menu_key(self, key: str) -> bool:
         """Answers whether the open menu took the key (False: the menu is closed)."""
         try:
-            data = await self.request("POST", "/api/menu/key", {"key": key})
+            data = await self.request("POST", "/api/menu/key", {"key": key},
+                                      timeout=MENU_CALL_TIMEOUT_S)
         except SymphonyVPApiError as err:
             if err.status == 409:
                 return False

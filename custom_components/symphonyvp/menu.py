@@ -16,7 +16,7 @@ import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
@@ -75,40 +75,78 @@ def _num(v: Any) -> float | None:
     return f
 
 
+# The box's limits (vpapi menu_page / menu_row): a page the box refuses is lost.
+TEXT_MAX = 120
+MESSAGE_MAX = 200
+ROWS_MAX = 100
+OPTIONS_MAX = 1000
+OPTION_VALUE_MAX = 1000
+ROW_ID_MAX = 128
+
+
+def clip(text: Any, limit: int = TEXT_MAX) -> str:
+    """Text within the box's limit, ending in "..." when cut."""
+    text = str(text)
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def _info(row: dict[str, Any], value: Any, value_label: str, enabled: bool = True) -> dict[str, Any]:
+    row.update(type="info", value=value, value_label=clip(value_label))
+    if not enabled:
+        row["enabled"] = False
+    return row
+
+
 def entity_row(entity_id: str, state: State | None) -> dict[str, Any]:
-    """The box's menu ROW for one entity (the plan's entity -> row table)."""
+    """The box's menu ROW for one entity (the plan's entity -> row table).
+
+    Whatever the entity holds, the row is one the box takes: an entity with no
+    usable value becomes an info row, and every text is within the box's limits.
+    """
     domain = _domain(entity_id)
     label = state.name if state is not None else entity_id
-    row: dict[str, Any] = {"id": entity_id, "label": label}
-    if state is None or state.state == STATE_UNAVAILABLE:
-        row.update(type="info", value=None, value_label="Unavailable", enabled=False)
-        return row
+    row: dict[str, Any] = {"id": entity_id, "label": clip(label or entity_id)}
+    if state is None or state.state == STATE_UNAVAILABLE or (
+        # a button or scene is "unknown" until first used: that is its normal state
+        state.state == STATE_UNKNOWN and domain not in ROW_ACTION_DOMAINS
+    ):
+        return _info(row, None, "Unavailable", enabled=False)
     attrs = state.attributes
     unit = attrs.get(ATTR_UNIT_OF_MEASUREMENT)
+    unit = str(unit) if unit else ""
     if domain in ROW_CHOICE_DOMAINS:
-        options = [str(o) for o in attrs.get("options") or []]
-        row.update(type="choice", value=state.state, value_label=state.state,
-                   options=[{"value": o, "label": o} for o in options])
+        options = []
+        for o in attrs.get("options") or []:
+            o = str(o)
+            if len(o) <= OPTION_VALUE_MAX and o not in options:
+                options.append(o)
+        if not options:
+            return _info(row, state.state, state.state)
+        row.update(type="choice", value=state.state, value_label=clip(state.state),
+                   options=[{"value": o, "label": clip(o) if o.strip() else "-"}
+                            for o in options[:OPTIONS_MAX]])
     elif domain in ROW_SWITCH_DOMAINS:
         row.update(type="choice", value=state.state,
-                   value_label={"on": "On", "off": "Off"}.get(state.state, state.state),
+                   value_label=clip({"on": "On", "off": "Off"}.get(state.state, state.state)),
                    options=ON_OFF)
     elif domain in ROW_NUMBER_DOMAINS:
-        value = _num(state.state)
-        row.update(type="number", value=value,
-                   value_label=f"{state.state} {unit}" if unit else state.state)
-        for src, dst in (("min", "min"), ("max", "max"), ("step", "step")):
-            if _num(attrs.get(src)) is not None:
-                row[dst] = _num(attrs.get(src))
+        value, lo, hi = _num(state.state), _num(attrs.get("min")), _num(attrs.get("max"))
+        step = _num(attrs.get("step"))
+        text = f"{state.state} {unit}" if unit else state.state
+        if value is None or lo is None or hi is None or lo > hi or (step is not None and step <= 0):
+            return _info(row, state.state, text)
+        row.update(type="number", value=value, value_label=clip(text), min=lo, max=hi)
+        if step is not None:
+            row["step"] = step
         if unit:
-            row["unit"] = unit
+            row["unit"] = clip(unit)
     elif domain in ROW_ACTION_DOMAINS:
         row.update(type="action")
     else:
         text = state.state
         if domain == "binary_sensor":
             text = {"on": "On", "off": "Off"}.get(text, text)
-        row.update(type="info", value=state.state, value_label=f"{text} {unit}" if unit else text)
+        _info(row, state.state, f"{text} {unit}" if unit else text)
     return row
 
 
@@ -146,6 +184,7 @@ class MenuBridge:
         self._unsubs: list[Callable[[], None]] = []
         self._task: asyncio.Task | None = None
         self._connected = False
+        self._unpublished: set[str] = set()
 
     # lifecycle
     @property
@@ -251,7 +290,11 @@ class MenuBridge:
         self.menu_open = bool(m.get("open"))
         stale = [p for p in (m.get("owners") or {}).get(MENU_OWNER) or [] if p not in self.pages]
         for page_id in stale:
-            await self.client.delete_pages(MENU_OWNER, page_id)
+            try:
+                await self.client.delete_pages(MENU_OWNER, page_id)
+            except SymphonyVPError as err:
+                _LOGGER.debug("SymphonyVP: removing old page %s failed: %s", page_id, err)
+        # The event poll starts whatever happens to the pages.
         await self.publish_all()
         self._connected = True
 
@@ -414,19 +457,28 @@ class MenuBridge:
 
     def build_page(self, page_id: str) -> dict[str, Any]:
         page = self.pages[page_id]
+        rows: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for eid in page.get(CONF_PAGE_ENTITIES) or []:
+            if eid in seen or not 1 <= len(eid) <= ROW_ID_MAX:
+                continue
+            seen.add(eid)
+            rows.append(entity_row(eid, self.hass.states.get(eid)))
+            if len(rows) == ROWS_MAX:
+                break
+        title = (page.get(CONF_PAGE_TITLE) or "").strip() or page_id
         body: dict[str, Any] = {
-            "title": page.get(CONF_PAGE_TITLE) or page_id,
+            "title": clip(title),
             "lang": self.lang,
             "root": True,
             "pending_s": PENDING_S,
-            "rows": [entity_row(eid, self.hass.states.get(eid))
-                     for eid in page.get(CONF_PAGE_ENTITIES) or []],
+            "rows": rows,
         }
         ack = self._ack(page_id)
         if ack is not None:
             body["ack"] = ack
         if msg := self._message.get(page_id):
-            body["message"] = msg
+            body["message"] = clip(" ".join(msg.split()), MESSAGE_MAX)
         return body
 
     async def put_page(self, page_id: str) -> None:
@@ -441,8 +493,24 @@ class MenuBridge:
             _LOGGER.debug("SymphonyVP: PUT page %s failed: %s", page_id, err)
 
     async def publish_all(self) -> None:
+        """PUT every page. One the box refuses is logged and skipped; one that fails
+        otherwise is tried again at the next lease renewal."""
         for page_id in self.pages:
-            await self.put_page(page_id)
+            try:
+                await self.put_page(page_id)
+            except SymphonyVPApiError as err:
+                if 400 <= err.status < 500:
+                    _LOGGER.warning("SymphonyVP %s refused menu page %s: %s",
+                                    self.client.host, page_id, err.message)
+                    self._unpublished.discard(page_id)
+                    continue
+                self._unpublished.add(page_id)
+                _LOGGER.debug("SymphonyVP: PUT page %s failed: %s", page_id, err)
+            except SymphonyVPError as err:
+                self._unpublished.add(page_id)
+                _LOGGER.debug("SymphonyVP: PUT page %s failed: %s", page_id, err)
+            else:
+                self._unpublished.discard(page_id)
 
     @callback
     def _on_state(self, event: Event[EventStateChangedData]) -> None:
@@ -481,6 +549,8 @@ class MenuBridge:
             await self.client.lease(MENU_OWNER, LEASE_S)
         except SymphonyVPError as err:
             _LOGGER.debug("SymphonyVP: lease renewal failed: %s", err)
+        if self._unpublished:
+            await self.publish_all()
 
     # for the services
     def page_id_for(self, name: str) -> str | None:
