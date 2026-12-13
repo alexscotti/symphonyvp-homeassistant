@@ -94,6 +94,9 @@
       "lookahead": {
         "name": "Look-ahead delay"
       },
+      "picture_delay": {
+        "name": "Picture delay"
+      },
       "processing": {
         "name": "Processing now"
       },

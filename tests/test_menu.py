@@ -203,6 +203,19 @@ async def test_key_event(hass, box, menu):
     assert events[0].data["source"] == "bluetooth"
 
 
+async def test_delay_event(hass, box, menu):
+    """A `delay` event: a bus event for automations, and the Picture delay sensor
+    follows at once (not at the next 10 s poll)."""
+    events = async_capture_events(hass, "symphonyvp_delay")
+    box.status["audio"]["picture_ms"] = 1126
+    await box.emit(type="delay", picture_ms=1126, lookahead_ms=1001, lookahead_frames=24, rate=23.976)
+    await wait_for(lambda: events)
+    assert events[0].data["picture_ms"] == 1126 and events[0].data["lookahead_frames"] == 24
+    assert events[0].data["rate"] == 23.976 and events[0].data["host"]
+    sensor = next(s for s in hass.states.async_all("sensor") if s.entity_id.endswith("picture_delay"))
+    await wait_for(lambda: hass.states.get(sensor.entity_id).state == "1126")
+
+
 async def test_lease_renewed(hass, box, menu):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=21))
     await wait_for(lambda: (OWNER, 60) in box.lease_calls)

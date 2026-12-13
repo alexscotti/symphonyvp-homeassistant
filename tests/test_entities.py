@@ -96,6 +96,9 @@ async def test_sensors(hass, box):
     assert hass.states.get(_eid(hass, "sensor", "status_source_peak")).state == "1000.0"
     la = hass.states.get(_eid(hass, "sensor", "status_lookahead"))
     assert la.state == "83" and la.attributes["frames"] == 2
+    pd = hass.states.get(_eid(hass, "sensor", "status_picture_delay"))
+    assert pd.state == "209" and pd.attributes["lookahead_ms"] == 83
+    assert pd.attributes["lookahead_frames"] == 2 and pd.attributes["rate"] == 23.976
     assert hass.states.get(_eid(hass, "sensor", "status_processing")).state == "on"
     assert hass.states.get(_eid(hass, "sensor", "status_output_mode")).state == "3840x2160p24"
     assert hass.states.get(_eid(hass, "sensor", "status_input_format")).attributes["max_cll"] == 1000

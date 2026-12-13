@@ -60,8 +60,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SymphonyVPConfigEntry) -
     def on_boot_change() -> None:
         hass.async_create_task(_check_schema(hass, entry))
 
+    def on_delay(_data: dict) -> None:
+        # the Picture delay sensor follows at once, not at the next poll
+        hass.async_create_task(coordinator.async_request_refresh())
+
     bridge = MenuBridge(hass, entry, client, events_client,
-                        list(entry.options.get(CONF_PAGES) or []), on_boot_change)
+                        list(entry.options.get(CONF_PAGES) or []), on_boot_change, on_delay)
     entry.runtime_data = SymphonyVPData(client, coordinator, bridge)
 
     await _ensure_osd_area(client)

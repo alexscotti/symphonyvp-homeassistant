@@ -48,7 +48,9 @@ All of them belong to one device, the box.
 - **Sensors.** Input format (resolution, rate, colour format, bits; the HDR metadata as
   attributes), HDR (PQ, HLG or SDR), Dolby Vision (Off, On, Low latency), Frame peak and
   Source peak (nits, while the box is tone mapping), Look-ahead delay (ms; the frames held
-  as an attribute), Processing now (on, or bypass during a Compare) and Output mode.
+  as an attribute), Picture delay (ms: the picture's whole delay, what an AVR's lip sync
+  needs; see Lip sync for an AVR), Processing now (on, or bypass during a Compare) and
+  Output mode.
   Settings and readings are read every 10 seconds.
 - **Buttons.** Compare (bypass for 30 seconds, then back by itself), Toggle bypass
   (switches the Processing setting between On and Bypass), Undo (the last settings change)
@@ -162,6 +164,7 @@ list of values maps each value to a label, as `'On' if ... else 'Off'` does here
 |-------|------|------|
 | `symphonyvp_key` | a key on the box's remote while the box's menu is closed | `key`, `source` (`ir` or `bluetooth`), `entry_id`, `host` |
 | `symphonyvp_menu_action` | an action row of one of your pages is chosen | `entity_id`, `page`, `page_title`, `seq`, `entry_id`, `host` |
+| `symphonyvp_delay` | the picture's delay changed (a new film, frame rate or format, the Look-ahead setting): needs SymphonyVP 0.8.1 | `picture_ms`, `lookahead_ms`, `lookahead_frames`, `rate`, `entry_id`, `host` |
 
 The box's own keys (Menu, Play/Pause) keep their meaning on the box and are reported too.
 For example, an automation that dims the lights on a remote key:
@@ -179,6 +182,41 @@ automation:
         target:
           area_id: theater
 ```
+
+## Lip sync for an AVR
+
+When the sound does not go through the box (its Audio setting is Off, or the
+sound reaches the AVR another way), the AVR has to hold the sound back by as
+long as the box holds the picture. That delay changes with the film: the
+look-ahead depends on the frame rate, and an SDR picture has none. The
+**Picture delay** sensor is that figure, in milliseconds (the box's
+`audio.picture_ms`). With SymphonyVP 0.8.1 or later it changes the moment the
+box's delay does, and the `symphonyvp_delay` event fires; with older versions
+the sensor follows within 10 seconds.
+
+An automation that sets the AVR from it, for an AVR whose integration has an
+audio delay entity (the entity name here is an example):
+
+```yaml
+automation:
+  - alias: AVR lip sync follows the SymphonyVP
+    triggers:
+      - trigger: state
+        entity_id: sensor.symphonyvp_picture_delay
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - action: number.set_value
+        target:
+          entity_id: number.avr_audio_delay
+        data:
+          value: "{{ trigger.to_state.state | int }}"
+```
+
+If the AVR's delay has a smaller range than the picture's (some stop at
+around 500 ms), keep the box's Look-ahead short enough to fit, or let the
+sound go through the box.
 
 ## Actions (services)
 

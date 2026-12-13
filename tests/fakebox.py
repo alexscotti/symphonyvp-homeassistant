@@ -56,6 +56,7 @@ def _defaults(scope: str) -> dict:
 STATUS = {
     "api_version": 1, "version": "1.2.3", "processing": "on", "setting": "on", "compare_s": 0,
     "lookahead": {"frames": 2, "ms": 83}, "low_latency_s": 0,
+    "audio": {"setting": "off", "picture_ms": 209, "delay_ms": 209},
     "input": {"present": True, "width": 3840, "height": 2160, "rate": 23.976,
               "colour_format": "YUV422", "depth": 12, "eotf": "PQ", "dolby_vision": False,
               "lldv": False, "max_cll": 1000, "max_fall": 400},

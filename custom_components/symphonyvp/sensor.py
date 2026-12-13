@@ -73,6 +73,17 @@ def _lookahead_ms(s: dict) -> Any:
     return la.get("ms") if isinstance(la, dict) else None
 
 
+def _picture_ms(s: dict) -> Any:
+    au = s.get("audio")
+    return au.get("picture_ms") if isinstance(au, dict) else None
+
+
+def _picture_attrs(s: dict) -> dict:
+    la = s.get("lookahead") if isinstance(s.get("lookahead"), dict) else {}
+    inp = s.get("input") if isinstance(s.get("input"), dict) else {}
+    return {"lookahead_ms": la.get("ms"), "lookahead_frames": la.get("frames"), "rate": inp.get("rate")}
+
+
 def _output_mode(s: dict) -> Any:
     out = s.get("output")
     return out.get("mode") if isinstance(out, dict) else None
@@ -112,6 +123,11 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
     StatusSensorDescription(key="lookahead", translation_key="lookahead",
                             native_unit_of_measurement=UnitOfTime.MILLISECONDS,
                             value_fn=_lookahead_ms, attrs_fn=_lookahead_attrs),
+    # The whole delay of the picture (look-ahead and the box's own frames): an
+    # AVR's lip sync setting when the sound does not go through the box.
+    StatusSensorDescription(key="picture_delay", translation_key="picture_delay",
+                            native_unit_of_measurement=UnitOfTime.MILLISECONDS,
+                            value_fn=_picture_ms, attrs_fn=_picture_attrs),
     StatusSensorDescription(key="processing", translation_key="processing",
                             value_fn=lambda s: s.get("processing")),
     StatusSensorDescription(key="output_mode", translation_key="output_mode", value_fn=_output_mode),

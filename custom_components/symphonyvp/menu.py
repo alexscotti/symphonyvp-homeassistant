@@ -28,6 +28,7 @@ from .const import (
     CONF_PAGE_ENTITIES,
     CONF_PAGE_ID,
     CONF_PAGE_TITLE,
+    EVENT_DELAY,
     EVENT_KEY,
     EVENT_MENU_ACTION,
     EVENTS_TIMEOUT_S,
@@ -187,6 +188,7 @@ class MenuBridge:
         events_client: SymphonyVPClient,
         pages: list[dict],
         on_boot_change: Callable[[], None] | None = None,
+        on_delay: Callable[[dict], None] | None = None,
     ) -> None:
         self.hass = hass
         self.entry = entry
@@ -194,6 +196,7 @@ class MenuBridge:
         self.events_client = events_client
         self.pages: dict[str, dict] = {p[CONF_PAGE_ID]: p for p in pages}
         self._on_boot_change = on_boot_change
+        self._on_delay = on_delay
         self.boot_id: str | None = None
         self.seq = 0
         self.langs: list[str] | None = None
@@ -339,6 +342,17 @@ class MenuBridge:
                 "key": ev.get("key"),
                 "source": ev.get("source"),
             })
+        elif kind == "delay":
+            # The picture's delay changed (a new film, rate or format): what an
+            # AVR's lip sync needs when the sound does not go through the box.
+            data = {k: ev.get(k) for k in ("picture_ms", "lookahead_ms", "lookahead_frames", "rate")}
+            self.hass.bus.async_fire(EVENT_DELAY, {
+                "entry_id": self.entry.entry_id,
+                "host": self.client.host,
+                **data,
+            })
+            if self._on_delay:
+                self._on_delay(data)
         elif kind == "menu_opened":
             self.menu_open = True
         elif kind == "menu_closed":
