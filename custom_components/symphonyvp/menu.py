@@ -19,6 +19,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 import voluptuous as vol
 
@@ -97,14 +98,15 @@ def _info(row: dict[str, Any], value: Any, value_label: str, enabled: bool = Tru
     return row
 
 
-def entity_row(entity_id: str, state: State | None) -> dict[str, Any]:
+def entity_row(entity_id: str, state: State | None, label: str | None = None) -> dict[str, Any]:
     """The box's menu ROW for one entity (the plan's entity -> row table).
 
     Whatever the entity holds, the row is one the box takes: an entity with no
     usable value becomes an info row, and every text is within the box's limits.
     """
     domain = _domain(entity_id)
-    label = state.name if state is not None else entity_id
+    if not label:
+        label = state.name if state is not None else entity_id
     row: dict[str, Any] = {"id": entity_id, "label": clip(label or entity_id)}
     if state is None or state.state == STATE_UNAVAILABLE or (
         # a button or scene is "unknown" until first used: that is its normal state
@@ -148,6 +150,30 @@ def entity_row(entity_id: str, state: State | None) -> dict[str, Any]:
             text = {"on": "On", "off": "Off"}.get(text, text)
         _info(row, state.state, f"{text} {unit}" if unit else text)
     return row
+
+
+def row_label(hass: HomeAssistant, entity_id: str, state: State | None) -> str | None:
+    """A row's label: an entity of a device without the device's name in front.
+
+    The page is about the entities, and the device name ("SymphonyVP (192.168.1.12)
+    Profile") crowds the row. Other entities keep their friendly name.
+    """
+    friendly = state.name if state is not None else None
+    ent = er.async_get(hass).async_get(entity_id)
+    if ent is None or not ent.device_id:
+        return friendly
+    device = dr.async_get(hass).async_get(ent.device_id)
+    device_name = (device.name_by_user or device.name) if device else None
+    if ent.has_entity_name:
+        own = ent.name or ent.original_name
+        if own:
+            return own
+        if not friendly or friendly == device_name:
+            return friendly        # the device's main entity: its name is the device's
+        # a translated name is in neither field: strip the prefix below
+    if friendly and device_name and friendly.startswith(device_name + " "):
+        return friendly[len(device_name) + 1:].strip() or friendly
+    return friendly
 
 
 class MenuBridge:
@@ -463,7 +489,8 @@ class MenuBridge:
             if eid in seen or not 1 <= len(eid) <= ROW_ID_MAX:
                 continue
             seen.add(eid)
-            rows.append(entity_row(eid, self.hass.states.get(eid)))
+            state = self.hass.states.get(eid)
+            rows.append(entity_row(eid, state, row_label(self.hass, eid, state)))
             if len(rows) == ROWS_MAX:
                 break
         title = (page.get(CONF_PAGE_TITLE) or "").strip() or page_id

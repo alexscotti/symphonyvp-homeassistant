@@ -200,7 +200,7 @@ data:
 
 ## Requirements
 
-- Home Assistant 2026.2 or newer.
+- Home Assistant 2026.2 or newer (tested with 2026.2.3 and 2026.12.2).
 - Menu pages, keys and menu events need a SymphonyVP image with controller menus. With an
   older image, the settings, sensors, buttons and `show_message` work, and the integration
   logs that the box has no menu API.

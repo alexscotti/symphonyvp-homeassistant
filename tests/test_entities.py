@@ -70,7 +70,7 @@ async def test_write_settings(hass, box):
 async def test_write_refused(hass, box):
     await setup_entry(hass, box)
     peak = _eid(hass, "number", "processor_audio_offset")
-    box.schema["processor"][3]["max"] = 10   # the box now refuses 400
+    next(e for e in box.schema["processor"] if e["key"] == "audio_offset")["max"] = 10   # the box now refuses 400
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call("number", "set_value", {"entity_id": peak, "value": 100},
                                        blocking=True)
