@@ -81,12 +81,47 @@ def _picture_ms(s: dict) -> Any:
 def _picture_attrs(s: dict) -> dict:
     la = s.get("lookahead") if isinstance(s.get("lookahead"), dict) else {}
     inp = s.get("input") if isinstance(s.get("input"), dict) else {}
-    return {"lookahead_ms": la.get("ms"), "lookahead_frames": la.get("frames"), "rate": inp.get("rate")}
+    return {"lookahead_ms": la.get("ms"), "lookahead_frames": la.get("frames"), "rate": inp.get("rate"),
+            "audio": _audio(s).get("setting")}
+
+
+def _audio(s: dict) -> dict:
+    au = s.get("audio")
+    return au if isinstance(au, dict) else {}
+
+
+def avr_lip_sync(s: dict) -> Any:
+    """What an AVR's lip sync is set to: 0 while the box carries the sound (Audio
+    on: it holds the sound back itself), else the box's `delay_ms` (the picture's
+    delay plus the Audio Offset, no less than 0)."""
+    au = _audio(s)
+    if au.get("setting") == "on":
+        return 0
+    return au.get("delay_ms")
+
+
+def _avr_attrs(s: dict) -> dict:
+    au = _audio(s)
+    return {"audio": au.get("setting"), "picture_ms": au.get("picture_ms")}
+
+
+def _output(s: dict) -> dict:
+    out = s.get("output")
+    return out if isinstance(out, dict) else {}
 
 
 def _output_mode(s: dict) -> Any:
-    out = s.get("output")
-    return out.get("mode") if isinstance(out, dict) else None
+    return _output(s).get("mode")
+
+
+def _output_signal(s: dict) -> Any:
+    return _output(s).get("signal")
+
+
+def _output_attrs(s: dict) -> dict:
+    out = _output(s)
+    keys = ("colour_format", "depth", "colorimetry", "frame_packing")
+    return {k: out[k] for k in keys if k in out}
 
 
 def _input_attrs(s: dict) -> dict:
@@ -128,9 +163,16 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
     StatusSensorDescription(key="picture_delay", translation_key="picture_delay",
                             native_unit_of_measurement=UnitOfTime.MILLISECONDS,
                             value_fn=_picture_ms, attrs_fn=_picture_attrs),
+    # The AVR's lip sync setting itself: 0 when the box carries the sound.
+    StatusSensorDescription(key="avr_lip_sync", translation_key="avr_lip_sync",
+                            native_unit_of_measurement=UnitOfTime.MILLISECONDS,
+                            value_fn=avr_lip_sync, attrs_fn=_avr_attrs),
     StatusSensorDescription(key="processing", translation_key="processing",
                             value_fn=lambda s: s.get("processing")),
     StatusSensorDescription(key="output_mode", translation_key="output_mode", value_fn=_output_mode),
+    # SDR or the HDR one, as the transmitter sends it: for a display's picture mode.
+    StatusSensorDescription(key="output_signal", translation_key="output_signal",
+                            value_fn=_output_signal, attrs_fn=_output_attrs),
 )
 
 

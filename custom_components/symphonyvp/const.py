@@ -37,6 +37,7 @@ CONF_PAGE_ENTITIES = "entities"
 EVENT_KEY = "symphonyvp_key"
 EVENT_MENU_ACTION = "symphonyvp_menu_action"
 EVENT_DELAY = "symphonyvp_delay"
+EVENT_OUTPUT = "symphonyvp_output"
 
 # Entity domains a menu page may show, and the row each becomes.
 ROW_CHOICE_DOMAINS = ("select", "input_select")

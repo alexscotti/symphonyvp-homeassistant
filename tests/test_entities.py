@@ -101,6 +101,11 @@ async def test_sensors(hass, box):
     assert pd.attributes["lookahead_frames"] == 2 and pd.attributes["rate"] == 23.976
     assert hass.states.get(_eid(hass, "sensor", "status_processing")).state == "on"
     assert hass.states.get(_eid(hass, "sensor", "status_output_mode")).state == "3840x2160p24"
+    sig = hass.states.get(_eid(hass, "sensor", "status_output_signal"))
+    assert sig.state == "SDR" and sig.attributes["colorimetry"] == "BT2020"
+    assert sig.attributes["depth"] == 10 and sig.attributes["frame_packing"] is False
+    avr = hass.states.get(_eid(hass, "sensor", "status_avr_lip_sync"))
+    assert avr.state == "209" and avr.attributes["audio"] == "off"
     assert hass.states.get(_eid(hass, "sensor", "status_input_format")).attributes["max_cll"] == 1000
 
     # LLDV, then no input

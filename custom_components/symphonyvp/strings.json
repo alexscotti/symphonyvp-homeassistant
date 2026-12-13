@@ -97,11 +97,17 @@
       "picture_delay": {
         "name": "Picture delay"
       },
+      "avr_lip_sync": {
+        "name": "AVR lip sync"
+      },
       "processing": {
         "name": "Processing now"
       },
       "output_mode": {
         "name": "Output mode"
+      },
+      "output_signal": {
+        "name": "Output signal"
       }
     },
     "button": {

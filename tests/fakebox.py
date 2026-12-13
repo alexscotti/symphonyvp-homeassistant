@@ -60,7 +60,8 @@ STATUS = {
     "input": {"present": True, "width": 3840, "height": 2160, "rate": 23.976,
               "colour_format": "YUV422", "depth": 12, "eotf": "PQ", "dolby_vision": False,
               "lldv": False, "max_cll": 1000, "max_fall": 400},
-    "output": {"mode": "3840x2160p24", "colour_format": "RGB", "depth": 10, "signal": "SDR"},
+    "output": {"mode": "3840x2160p24", "colour_format": "RGB", "depth": 10, "signal": "SDR",
+               "colorimetry": "BT2020", "frame_packing": False},
     "engine_running": True,
     "engine": {"frame": 100, "fps": 23.9, "frame_peak_nits": 812.345, "source_peak_nits": 1000.0},
 }

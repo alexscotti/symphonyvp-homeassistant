@@ -29,6 +29,7 @@ from .const import (
     CONF_PAGE_ID,
     CONF_PAGE_TITLE,
     EVENT_DELAY,
+    EVENT_OUTPUT,
     EVENT_KEY,
     EVENT_MENU_ACTION,
     EVENTS_TIMEOUT_S,
@@ -177,6 +178,12 @@ def row_label(hass: HomeAssistant, entity_id: str, state: State | None) -> str |
     return friendly
 
 
+# The fields of the box's `delay` and `output` events passed on to HA's bus.
+DELAY_FIELDS = ("picture_ms", "lookahead_ms", "lookahead_frames", "rate", "audio", "audio_offset")
+OUTPUT_FIELDS = ("mode", "colour_format", "depth", "signal", "colorimetry", "frame_packing",
+                 "output_mode", "input")
+
+
 class MenuBridge:
     """Publishes pages, follows the box's events, applies changes and actions."""
 
@@ -189,6 +196,7 @@ class MenuBridge:
         pages: list[dict],
         on_boot_change: Callable[[], None] | None = None,
         on_delay: Callable[[dict], None] | None = None,
+        on_output: Callable[[dict], None] | None = None,
     ) -> None:
         self.hass = hass
         self.entry = entry
@@ -197,6 +205,7 @@ class MenuBridge:
         self.pages: dict[str, dict] = {p[CONF_PAGE_ID]: p for p in pages}
         self._on_boot_change = on_boot_change
         self._on_delay = on_delay
+        self._on_output = on_output
         self.boot_id: str | None = None
         self.seq = 0
         self.langs: list[str] | None = None
@@ -345,7 +354,8 @@ class MenuBridge:
         elif kind == "delay":
             # The picture's delay changed (a new film, rate or format): what an
             # AVR's lip sync needs when the sound does not go through the box.
-            data = {k: ev.get(k) for k in ("picture_ms", "lookahead_ms", "lookahead_frames", "rate")}
+            # `audio` and `audio_offset` come from SymphonyVP 0.8.2 (None before).
+            data = {k: ev.get(k) for k in DELAY_FIELDS}
             self.hass.bus.async_fire(EVENT_DELAY, {
                 "entry_id": self.entry.entry_id,
                 "host": self.client.host,
@@ -353,6 +363,17 @@ class MenuBridge:
             })
             if self._on_delay:
                 self._on_delay(data)
+        elif kind == "output":
+            # The video output changed (SymphonyVP 0.8.2): for a display's
+            # picture mode. `input` is what the output is made from.
+            data = {k: ev.get(k) for k in OUTPUT_FIELDS}
+            self.hass.bus.async_fire(EVENT_OUTPUT, {
+                "entry_id": self.entry.entry_id,
+                "host": self.client.host,
+                **data,
+            })
+            if self._on_output:
+                self._on_output(data)
         elif kind == "menu_opened":
             self.menu_open = True
         elif kind == "menu_closed":

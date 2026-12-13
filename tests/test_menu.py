@@ -216,6 +216,41 @@ async def test_delay_event(hass, box, menu):
     await wait_for(lambda: hass.states.get(sensor.entity_id).state == "1126")
 
 
+async def test_delay_event_audio(hass, box, menu):
+    """SymphonyVP 0.8.2 sends the Audio setting and Audio Offset with `delay`;
+    AVR lip sync is 0 while the box carries the sound, else its delay_ms."""
+    events = async_capture_events(hass, "symphonyvp_delay")
+    sensor = next(s for s in hass.states.async_all("sensor") if s.entity_id.endswith("avr_lip_sync"))
+    box.status["audio"].update(setting="off", picture_ms=1126, delay_ms=1146)
+    await box.emit(type="delay", picture_ms=1126, lookahead_ms=1001, lookahead_frames=24, rate=23.976,
+                   audio="off", audio_offset=20)
+    await wait_for(lambda: events)
+    assert events[0].data["audio"] == "off" and events[0].data["audio_offset"] == 20
+    await wait_for(lambda: hass.states.get(sensor.entity_id).state == "1146")
+    box.status["audio"]["setting"] = "on"
+    await box.emit(type="delay", picture_ms=1126, lookahead_ms=1001, lookahead_frames=24, rate=23.976,
+                   audio="on", audio_offset=20)
+    await wait_for(lambda: len(events) == 2)
+    await wait_for(lambda: hass.states.get(sensor.entity_id).state == "0")
+
+
+async def test_output_event(hass, box, menu):
+    """An `output` event: a bus event with the output and the input it is made
+    from, and the Output signal sensor follows at once."""
+    events = async_capture_events(hass, "symphonyvp_output")
+    inp = {"present": True, "eotf": "PQ", "dolby_vision": False, "lldv": False, "max_cll": 1000,
+           "max_fall": 400, "mastering_peak": 4000, "mastering_black": 0.005}
+    box.status["output"].update(signal="HDR10", colorimetry="BT2020")
+    await box.emit(type="output", mode="2160p23hz", colour_format="YUV422", depth=12, signal="HDR10",
+                   colorimetry="BT2020", frame_packing=False, output_mode="hdr10", input=inp)
+    await wait_for(lambda: events)
+    d = events[0].data
+    assert d["signal"] == "HDR10" and d["mode"] == "2160p23hz" and d["output_mode"] == "hdr10"
+    assert d["input"]["mastering_peak"] == 4000 and d["frame_packing"] is False and d["host"]
+    sensor = next(s for s in hass.states.async_all("sensor") if s.entity_id.endswith("output_signal"))
+    await wait_for(lambda: hass.states.get(sensor.entity_id).state == "HDR10")
+
+
 async def test_lease_renewed(hass, box, menu):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=21))
     await wait_for(lambda: (OWNER, 60) in box.lease_calls)

@@ -49,8 +49,9 @@ All of them belong to one device, the box.
   attributes), HDR (PQ, HLG or SDR), Dolby Vision (Off, On, Low latency), Frame peak and
   Source peak (nits, while the box is tone mapping), Look-ahead delay (ms; the frames held
   as an attribute), Picture delay (ms: the picture's whole delay, what an AVR's lip sync
-  needs; see Lip sync for an AVR), Processing now (on, or bypass during a Compare) and
-  Output mode.
+  needs), AVR lip sync (ms: what to set the AVR to; see Lip sync for an AVR), Processing
+  now (on, or bypass during a Compare), Output mode and Output signal (SDR, or the HDR
+  one; colour format, bits, colorimetry and frame packing as attributes).
   Settings and readings are read every 10 seconds.
 - **Buttons.** Compare (bypass for 30 seconds, then back by itself), Toggle bypass
   (switches the Processing setting between On and Bypass), Undo (the last settings change)
@@ -164,7 +165,8 @@ list of values maps each value to a label, as `'On' if ... else 'Off'` does here
 |-------|------|------|
 | `symphonyvp_key` | a key on the box's remote while the box's menu is closed | `key`, `source` (`ir` or `bluetooth`), `entry_id`, `host` |
 | `symphonyvp_menu_action` | an action row of one of your pages is chosen | `entity_id`, `page`, `page_title`, `seq`, `entry_id`, `host` |
-| `symphonyvp_delay` | the picture's delay changed (a new film, frame rate or format, the Look-ahead setting): needs SymphonyVP 0.8.1 | `picture_ms`, `lookahead_ms`, `lookahead_frames`, `rate`, `entry_id`, `host` |
+| `symphonyvp_delay` | the picture's delay changed (a new film, frame rate or format, the Look-ahead setting), or the box's Audio or Audio Offset setting: needs SymphonyVP 0.8.1 | `picture_ms`, `lookahead_ms`, `lookahead_frames`, `rate`, `audio` (`on` or `off`) and `audio_offset` (ms; both from SymphonyVP 0.8.2), `entry_id`, `host` |
+| `symphonyvp_output` | the box's video output changed (a new film, frame rate or format, an output setting, another profile) and has held 2 seconds: needs SymphonyVP 0.8.2 | `mode` (e.g. `2160p23hz`), `colour_format`, `depth`, `signal` (`SDR`, or the HDR one), `colorimetry`, `frame_packing`, `output_mode` (the active profile's Target Colour Space), `input` (what the output is made from: `present`, `eotf`, `dolby_vision`, `lldv`, `max_cll`, `max_fall`, `mastering_peak`, `mastering_black`), `entry_id`, `host` |
 
 The box's own keys (Menu, Play/Pause) keep their meaning on the box and are reported too.
 For example, an automation that dims the lights on a remote key:
@@ -185,14 +187,22 @@ automation:
 
 ## Lip sync for an AVR
 
-When the sound does not go through the box (its Audio setting is Off, or the
-sound reaches the AVR another way), the AVR has to hold the sound back by as
-long as the box holds the picture. That delay changes with the film: the
-look-ahead depends on the frame rate, and an SDR picture has none. The
-**Picture delay** sensor is that figure, in milliseconds (the box's
-`audio.picture_ms`). With SymphonyVP 0.8.1 or later it changes the moment the
-box's delay does, and the `symphonyvp_delay` event fires; with older versions
-the sensor follows within 10 seconds.
+When the sound does not go through the box (its Audio setting is Off), the AVR
+has to hold the sound back by as long as the box holds the picture. That delay
+changes with the film: the look-ahead depends on the frame rate, and an SDR
+picture has none.
+
+The **AVR lip sync** sensor is the figure to set the AVR to, in milliseconds:
+the picture's delay plus the box's Audio Offset (no less than 0) while Audio is
+Off, and 0 while Audio is On (the box then holds the sound back itself, and the
+AVR must not add to it). The **Picture delay** sensor is the picture's delay
+alone (the box's `audio.picture_ms`): use it instead when the box's Audio is On
+but the AVR takes its sound from the player another way.
+
+With SymphonyVP 0.8.1 or later the sensors change the moment the box's delay
+does, and the `symphonyvp_delay` event fires; from 0.8.2 they follow the box's
+Audio and Audio Offset settings at once too. With older versions they follow
+within 10 seconds.
 
 An automation that sets the AVR from it, for an AVR whose integration has an
 audio delay entity (the entity name here is an example):
@@ -202,7 +212,7 @@ automation:
   - alias: AVR lip sync follows the SymphonyVP
     triggers:
       - trigger: state
-        entity_id: sensor.symphonyvp_picture_delay
+        entity_id: sensor.symphonyvp_avr_lip_sync
     conditions:
       - condition: template
         value_template: "{{ trigger.to_state.state not in ['unknown', 'unavailable'] }}"
@@ -217,6 +227,37 @@ automation:
 If the AVR's delay has a smaller range than the picture's (some stop at
 around 500 ms), keep the box's Look-ahead short enough to fit, or let the
 sound go through the box.
+
+## A display picture mode for each film
+
+The `symphonyvp_output` event (SymphonyVP 0.8.2 or later) fires when the box's
+output changes and has held 2 seconds, so a display can switch picture mode for
+each film without polling: SDR or HDR10 by the `signal` the box sends, 3D by
+`frame_packing`, or by the film's own HDR in `input` (its mastering peak, say),
+whatever the box sends out. The **Output signal** sensor follows the same
+change. An example, for a display whose integration has a picture mode `select`
+(the entity and option names here are examples):
+
+```yaml
+automation:
+  - alias: Display picture mode follows the SymphonyVP
+    triggers:
+      - trigger: event
+        event_type: symphonyvp_output
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: select.projector_picture_mode
+        data:
+          option: >-
+            {%- set d = trigger.event.data -%}
+            {%- set peak = (d.input or {}).get('mastering_peak') or 0 -%}
+            {%- if d.frame_packing -%}3D
+            {%- elif d.signal == 'SDR' -%}SDR
+            {%- elif peak > 1000 -%}HDR 4000
+            {%- else -%}HDR
+            {%- endif -%}
+```
 
 ## Actions (services)
 
