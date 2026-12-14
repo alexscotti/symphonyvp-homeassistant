@@ -104,6 +104,9 @@ async def test_sensors(hass, box):
     sig = hass.states.get(_eid(hass, "sensor", "status_output_signal"))
     assert sig.state == "SDR" and sig.attributes["colorimetry"] == "BT2020"
     assert sig.attributes["depth"] == 10 and sig.attributes["frame_packing"] is False
+    ar = hass.states.get(_eid(hass, "sensor", "status_aspect_ratio"))
+    assert ar.state == "2.39" and ar.attributes["detection"] == "detected"
+    assert ar.attributes["measured"] == 2.395 and ar.attributes["source"] == "input"
     avr = hass.states.get(_eid(hass, "sensor", "status_avr_lip_sync"))
     assert avr.state == "209" and avr.attributes["audio"] == "off"
     assert hass.states.get(_eid(hass, "sensor", "status_input_format")).attributes["max_cll"] == 1000

@@ -105,6 +105,25 @@ def _avr_attrs(s: dict) -> dict:
     return {"audio": au.get("setting"), "picture_ms": au.get("picture_ms")}
 
 
+def _aspect(s: dict) -> dict:
+    a = s.get("aspect")
+    return a if isinstance(a, dict) else {}
+
+
+def aspect_ratio(s: dict) -> Any:
+    """The standard film ratio the box found from the black bars (2.39, say);
+    unknown while it searches, or with no input or none to find."""
+    a = _aspect(s)
+    return a.get("ratio") if a.get("state") == "detected" else None
+
+
+def _aspect_attrs(s: dict) -> dict:
+    a = _aspect(s)
+    # not since_s: it changes on every poll and would fill the history
+    keys = ("state", "measured", "bars", "source")
+    return {("detection" if k == "state" else k): a[k] for k in keys if k in a}
+
+
 def _output(s: dict) -> dict:
     out = s.get("output")
     return out if isinstance(out, dict) else {}
@@ -170,6 +189,9 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
     StatusSensorDescription(key="processing", translation_key="processing",
                             value_fn=lambda s: s.get("processing")),
     StatusSensorDescription(key="output_mode", translation_key="output_mode", value_fn=_output_mode),
+    # Reported only (SymphonyVP 0.9.0): the box's Screen uses the ratio a controller sets.
+    StatusSensorDescription(key="aspect_ratio", translation_key="aspect_ratio",
+                            value_fn=aspect_ratio, attrs_fn=_aspect_attrs),
     # SDR or the HDR one, as the transmitter sends it: for a display's picture mode.
     StatusSensorDescription(key="output_signal", translation_key="output_signal",
                             value_fn=_output_signal, attrs_fn=_output_attrs),

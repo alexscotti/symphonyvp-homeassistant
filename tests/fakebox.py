@@ -62,6 +62,9 @@ STATUS = {
               "lldv": False, "max_cll": 1000, "max_fall": 400},
     "output": {"mode": "3840x2160p24", "colour_format": "RGB", "depth": 10, "signal": "SDR",
                "colorimetry": "BT2020", "frame_packing": False},
+    "aspect": {"state": "detected", "ratio": 2.39, "measured": 2.395,
+               "bars": {"top": 138, "bottom": 138, "left": 0, "right": 0},
+               "frame": {"width": 1920, "height": 1080}, "source": "input", "since_s": 12.0},
     "engine_running": True,
     "engine": {"frame": 100, "fps": 23.9, "frame_peak_nits": 812.345, "source_peak_nits": 1000.0},
 }

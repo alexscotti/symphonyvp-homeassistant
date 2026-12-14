@@ -50,8 +50,10 @@ All of them belong to one device, the box.
   Source peak (nits, while the box is tone mapping), Look-ahead delay (ms; the frames held
   as an attribute), Picture delay (ms: the picture's whole delay, what an AVR's lip sync
   needs), AVR lip sync (ms: what to set the AVR to; see Lip sync for an AVR), Processing
-  now (on, or bypass during a Compare), Output mode and Output signal (SDR, or the HDR
-  one; colour format, bits, colorimetry and frame packing as attributes).
+  now (on, or bypass during a Compare), Output mode, Output signal (SDR, or the HDR
+  one; colour format, bits, colorimetry and frame packing as attributes) and Aspect ratio
+  (the film's ratio found from its black bars, e.g. 2.39; see A lens memory for each
+  film).
   Settings and readings are read every 10 seconds.
 - **Buttons.** Compare (bypass for 30 seconds, then back by itself), Toggle bypass
   (switches the Processing setting between On and Bypass), Undo (the last settings change)
@@ -166,6 +168,7 @@ list of values maps each value to a label, as `'On' if ... else 'Off'` does here
 | `symphonyvp_key` | a key on the box's remote while the box's menu is closed | `key`, `source` (`ir` or `bluetooth`), `entry_id`, `host` |
 | `symphonyvp_menu_action` | an action row of one of your pages is chosen | `entity_id`, `page`, `page_title`, `seq`, `entry_id`, `host` |
 | `symphonyvp_delay` | the picture's delay changed (a new film, frame rate or format, the Look-ahead setting), or the box's Audio or Audio Offset setting: needs SymphonyVP 0.8.1 | `picture_ms`, `lookahead_ms`, `lookahead_frames`, `rate`, `audio` (`on` or `off`) and `audio_offset` (ms; both from SymphonyVP 0.8.2), `entry_id`, `host` |
+| `symphonyvp_aspect` | the aspect ratio the box finds from the black bars changed (a new film, one that changes ratio, an input with none to find) and has held 2 seconds: needs SymphonyVP 0.9.0 | `state` (`detected`, `searching`, `cropped` or `unavailable`), `ratio` (e.g. `2.39`; null unless `detected`), `entry_id`, `host` |
 | `symphonyvp_output` | the box's video output changed (a new film, frame rate or format, an output setting, another profile) and has held 2 seconds: needs SymphonyVP 0.8.2 | `mode` (e.g. `2160p23hz`), `colour_format`, `depth`, `signal` (`SDR`, or the HDR one), `colorimetry`, `frame_packing`, `output_mode` (the active profile's Target Colour Space), `input` (what the output is made from: `present`, `eotf`, `dolby_vision`, `lldv`, `max_cll`, `max_fall`, `mastering_peak`, `mastering_black`), `entry_id`, `host` |
 
 The box's own keys (Menu, Play/Pause) keep their meaning on the box and are reported too.
@@ -257,6 +260,36 @@ automation:
             {%- elif peak > 1000 -%}HDR 4000
             {%- else -%}HDR
             {%- endif -%}
+```
+
+## A lens memory for each film
+
+From SymphonyVP 0.9.0 the box finds the film's aspect ratio from its black bars,
+for any input (SDR or HDR, tone mapped or not). The **Aspect ratio** sensor is
+that ratio, one of the standard film ratios from 1.33 to 2.76; it is unknown
+while the box is still looking, and its `detection` attribute says why
+(`searching`, `cropped`, `unavailable`). A ratio is taken once it has held 3
+seconds, and subtitles in a bar or a dark scene do not move it. The box only
+reports it: its own Screen setting still takes the ratio a controller sets.
+
+An example that picks a projector's lens memory from it (the entity and option
+names here are examples):
+
+```yaml
+automation:
+  - alias: Lens memory follows the film
+    triggers:
+      - trigger: state
+        entity_id: sensor.symphonyvp_aspect_ratio
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: select.projector_lens_memory
+        data:
+          option: "{{ 'Scope' if trigger.to_state.state | float > 2.0 else 'Flat' }}"
 ```
 
 ## Actions (services)

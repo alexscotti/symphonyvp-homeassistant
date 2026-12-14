@@ -108,6 +108,9 @@
       },
       "output_signal": {
         "name": "Output signal"
+      },
+      "aspect_ratio": {
+        "name": "Aspect ratio"
       }
     },
     "button": {

@@ -251,6 +251,23 @@ async def test_output_event(hass, box, menu):
     await wait_for(lambda: hass.states.get(sensor.entity_id).state == "HDR10")
 
 
+async def test_aspect_event(hass, box, menu):
+    """An `aspect` event: a bus event, and the Aspect ratio sensor follows at
+    once; unknown while the box searches."""
+    events = async_capture_events(hass, "symphonyvp_aspect")
+    sensor = next(s for s in hass.states.async_all("sensor") if s.entity_id.endswith("aspect_ratio"))
+    box.status["aspect"].update(state="detected", ratio=1.85)
+    await box.emit(type="aspect", state="detected", ratio=1.85)
+    await wait_for(lambda: events)
+    assert events[0].data["state"] == "detected" and events[0].data["ratio"] == 1.85 and events[0].data["host"]
+    await wait_for(lambda: hass.states.get(sensor.entity_id).state == "1.85")
+    box.status["aspect"].update(state="searching", ratio=None)
+    await box.emit(type="aspect", state="searching", ratio=None)
+    await wait_for(lambda: len(events) == 2)
+    await wait_for(lambda: hass.states.get(sensor.entity_id).state == "unknown")
+    assert hass.states.get(sensor.entity_id).attributes["detection"] == "searching"
+
+
 async def test_lease_renewed(hass, box, menu):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=21))
     await wait_for(lambda: (OWNER, 60) in box.lease_calls)

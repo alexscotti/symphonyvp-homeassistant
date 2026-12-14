@@ -61,13 +61,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: SymphonyVPConfigEntry) -
         hass.async_create_task(_check_schema(hass, entry))
 
     def refresh_now(_data: dict) -> None:
-        # the Picture delay and output sensors follow at once, not at the next poll
-        # (not the debounced request: a new film sends `delay` and `output` together)
+        # the delay, output and aspect sensors follow at once, not at the next poll
+        # (not the debounced request: a new film sends several events together)
         hass.async_create_task(coordinator.async_refresh())
 
     bridge = MenuBridge(hass, entry, client, events_client,
                         list(entry.options.get(CONF_PAGES) or []), on_boot_change,
-                        refresh_now, on_output=refresh_now)
+                        refresh_now, on_output=refresh_now, on_aspect=refresh_now)
     entry.runtime_data = SymphonyVPData(client, coordinator, bridge)
 
     await _ensure_osd_area(client)
